@@ -42,7 +42,7 @@ jobs:
         id: tests
         continue-on-error: true
         run: npm run test:bridge
-      - uses: peter-evans/create-pull-request@v7
+      - uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.WEB_REPO_TOKEN || github.token }}
           branch: sync-web-engine
