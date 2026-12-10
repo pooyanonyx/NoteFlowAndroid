@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -18,7 +19,7 @@ val appVersionCode: Int = (findProperty("versionCode") as String?)?.toIntOrNull(
 // Signing: the release key is read from environment variables (set by the workflow from GitHub
 // Secrets) or from a local, git-ignored keystore.properties file. See README.
 // ---------------------------------------------------------------------------------------------
-val localProps = java.util.Properties().apply {
+val localProps = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 fun signingValue(env: String, key: String): String? =
