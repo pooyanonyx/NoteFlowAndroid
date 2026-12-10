@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NoteFlow</string>
+    <string name="press_back_again">برای خروج، یک بار دیگر «بازگشت» را بزنید</string>
+</resources>

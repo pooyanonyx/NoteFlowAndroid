@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The web engine is bundled inside the app and nothing is ever fetched from the internet.
+         The permission is only declared because Android's WebView expects it; every request to any
+         other host is refused in MainActivity (see shouldInterceptRequest). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Chromebooks and tablets without a touch screen can use mouse / keyboard / stylus -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.NoteFlow.Splash">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale|colorMode">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Open a PDF from a file manager, e-mail, browser... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+
+            <!-- Open a NoteFlow file (.nfws .nfnote .nfboard, and the older .dnws .dnote .dnboard).
+                 These files have no MIME type of their own, so Android sees them as octet-stream. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.nfws" />
+                <data android:pathPattern=".*\\..*\\.nfws" />
+                <data android:pathPattern=".*\\..*\\..*\\.nfws" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.nfws" />
+                <data android:pathPattern=".*\\.nfnote" />
+                <data android:pathPattern=".*\\..*\\.nfnote" />
+                <data android:pathPattern=".*\\..*\\..*\\.nfnote" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.nfnote" />
+                <data android:pathPattern=".*\\.nfboard" />
+                <data android:pathPattern=".*\\..*\\.nfboard" />
+                <data android:pathPattern=".*\\..*\\..*\\.nfboard" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.nfboard" />
+                <data android:pathPattern=".*\\.dnws" />
+                <data android:pathPattern=".*\\..*\\.dnws" />
+                <data android:pathPattern=".*\\..*\\..*\\.dnws" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.dnws" />
+                <data android:pathPattern=".*\\.dnote" />
+                <data android:pathPattern=".*\\..*\\.dnote" />
+                <data android:pathPattern=".*\\..*\\..*\\.dnote" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.dnote" />
+                <data android:pathPattern=".*\\.dnboard" />
+                <data android:pathPattern=".*\\..*\\.dnboard" />
+                <data android:pathPattern=".*\\..*\\..*\\.dnboard" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.dnboard" />
+            </intent-filter>
+
+            <!-- "Share" to NoteFlow: PDFs, pictures and NoteFlow files -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

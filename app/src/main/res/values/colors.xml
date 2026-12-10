@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- same dark blue-grey as the NoteFlow icon and the web app's top bar -->
+    <color name="nf_bar">#1F2937</color>
+    <color name="ic_launcher_background">#1F2937</color>
+</resources>

@@ -1,0 +1,19 @@
+name: Bug report
+description: Something does not work in the Android app
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "What did you do, what did you expect?" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: App version, placeholder: "e.g. 1.0.0 (see the release / APK name)" }
+  - type: input
+    id: device
+    attributes: { label: Phone / tablet and Android version }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Opening files, Saving / exporting, PDF, Notebook, Whiteboard, Stylus / touch, Install / update, Other]

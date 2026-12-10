@@ -1,0 +1,58 @@
+name: Update the web engine from the NoteFlow web repository
+
+# Keeps the phone app on the same features and file formats as the web / desktop versions:
+# copies the newest web build into the project and opens a pull request.
+# Setup: Settings > Secrets and variables > Actions > Variables: NOTEFLOW_WEB_REPO = owner/NoteFlow (and optionally NOTEFLOW_WEB_REF).
+#        Private web repo, or CI on the PR needed: add a token with repo access as the secret WEB_REPO_TOKEN.
+#        Settings > Actions > General: allow Actions to create pull requests.
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: "owner/repository of the NoteFlow web app (default: variable NOTEFLOW_WEB_REPO)"
+        required: false
+      ref:
+        description: "Branch or tag (default: variable NOTEFLOW_WEB_REF, else main)"
+        required: false
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    if: ${{ vars.NOTEFLOW_WEB_REPO != '' || inputs.source_repo != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.source_repo || vars.NOTEFLOW_WEB_REPO }}
+          ref: ${{ inputs.ref || vars.NOTEFLOW_WEB_REF || 'main' }}
+          path: _web
+          token: ${{ secrets.WEB_REPO_TOKEN || github.token }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: scripts/sync-web.sh _web
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Bridge tests against the new web build
+        id: tests
+        continue-on-error: true
+        run: npm run test:bridge
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.WEB_REPO_TOKEN || github.token }}
+          branch: sync-web-engine
+          add-paths: |
+            app/src/main/assets/noteflow
+            licenses
+          commit-message: "Update the NoteFlow web engine"
+          title: "Update the NoteFlow web engine"
+          body: |
+            Newest web build copied by `scripts/sync-web.sh`.
+            Bridge tests: **${{ steps.tests.outcome }}**
+            If they failed, `app/src/main/assets/android/bridge.js` probably needs an adjustment for a renamed function.
+          labels: web-engine

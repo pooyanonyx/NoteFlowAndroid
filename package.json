@@ -1,0 +1,13 @@
+{
+  "name": "noteflow-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NoteFlow for Android: build tooling and the bridge tests (the app itself is Kotlin, see app/).",
+  "type": "module",
+  "scripts": {
+    "test:bridge": "node --test tests/bridge/bridge.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.49.1"
+  }
+}

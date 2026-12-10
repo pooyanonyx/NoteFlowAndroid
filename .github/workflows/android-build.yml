@@ -1,0 +1,201 @@
+name: Build signed APK + AAB
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Also publish a GitHub Release (needs the real signing key)"
+        type: boolean
+        default: false
+      version_name:
+        description: "Override the version name (default: the tag, or the VERSION file)"
+        required: false
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  # 1) The web engine + the Android bridge, tested in a real Chromium (export, import, PDF, back button, backup...)
+  bridge-tests:
+    name: Web engine + bridge tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:bridge
+
+  # 2) Android lint (informational)
+  lint:
+    name: Android lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew lintDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # 3) Build, sign, verify, publish
+  build:
+    name: Build, sign and publish
+    needs: bridge-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write        # GitHub Release
+      id-token: write        # build provenance (artifact attestation)
+      attestations: write
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      HAS_PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      INPUT_VERSION: ${{ inputs.version_name }}
+      VERSION_CODE_BASE: ${{ vars.VERSION_CODE_BASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4      # Gradle + dependency cache
+
+      - name: Work out the version
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${INPUT_VERSION:-}" ]]; then V="$INPUT_VERSION"
+          else V="$(tr -d '[:space:]' < VERSION)-build.${GITHUB_RUN_NUMBER}"; fi
+          # versionCode must grow with every build uploaded to Google Play: the run number does.
+          CODE=$(( ${VERSION_CODE_BASE:-0} + GITHUB_RUN_NUMBER ))
+          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "Version $V (code $CODE)"
+
+      - name: Prepare the signing key
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/release.jks"
+          if [[ -n "${KEYSTORE_BASE64:-}" && -n "${KEYSTORE_PASSWORD:-}" && -n "${KEY_ALIAS:-}" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            echo "SIGNING_MODE=release-key" >> "$GITHUB_ENV"
+            echo "NF_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "NF_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "NF_KEY_PASSWORD=${KEY_PASSWORD:-}" >> "$GITHUB_ENV"
+          else
+            # No secrets (first run, or a pull request from a fork): a throw-away key so the APK can still be built and tested.
+            P="$(openssl rand -hex 16)"; echo "::add-mask::$P"
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias temp -keyalg RSA -keysize 2048 \
+              -validity 3650 -storepass "$P" -keypass "$P" -dname "CN=NoteFlow temporary build key"
+            echo "SIGNING_MODE=temporary-key" >> "$GITHUB_ENV"
+            echo "NF_KEYSTORE_PASSWORD=$P" >> "$GITHUB_ENV"
+            echo "NF_KEY_ALIAS=temp" >> "$GITHUB_ENV"
+            echo "NF_KEY_PASSWORD=$P" >> "$GITHUB_ENV"
+            echo "::warning title=Temporary signing key::No signing secrets found. This APK is signed with a throw-away key: it installs, but it can NOT be updated by a later build, and it must not be published. See README, section 'Signing'."
+          fi
+          echo "NF_KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+
+      - name: Build release APK and AAB
+        run: ./gradlew assembleRelease bundleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" --stacktrace
+
+      - name: Collect and verify
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/NoteFlow-${VERSION_NAME}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/NoteFlow-${VERSION_NAME}.aab"
+          [ -f app/build/outputs/mapping/release/mapping.txt ] && cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-${VERSION_NAME}.txt"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --verbose --print-certs "dist/NoteFlow-${VERSION_NAME}.apk" | tee verify.txt
+          FP="$(grep -m1 'SHA-256 digest' verify.txt | awk '{print $NF}')"
+          echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
+          (cd dist && sha256sum NoteFlow-* > SHA256SUMS.txt)
+          {
+            echo "## NoteFlow $VERSION_NAME"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Version code | \`$VERSION_CODE\` |"
+            echo "| Signing | \`$SIGNING_MODE\` |"
+            echo "| Certificate SHA-256 | \`$FP\` |"
+            echo "| APK | $(du -h "dist/NoteFlow-${VERSION_NAME}.apk" | cut -f1) |"
+            echo "| AAB (Google Play) | $(du -h "dist/NoteFlow-${VERSION_NAME}.aab" | cut -f1) |"
+            if [ "$SIGNING_MODE" = temporary-key ]; then
+              echo
+              echo "> :warning: **Temporary key.** Add the 4 signing secrets (README, 'Signing') before publishing anything."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NoteFlow-${{ env.VERSION_NAME }}
+          path: dist/*
+          retention-days: 30
+
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/NoteFlow-*.apk
+            dist/NoteFlow-*.aab
+
+      - name: GitHub Release
+        if: env.SIGNING_MODE == 'release-key' && (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.VERSION_NAME) }}
+          name: NoteFlow ${{ env.VERSION_NAME }}
+          prerelease: ${{ contains(env.VERSION_NAME, '-') }}
+          generate_release_notes: true
+          body: |
+            **Install:** download `NoteFlow-${{ env.VERSION_NAME }}.apk` below and open it on your phone (allow "install unknown apps" for your browser/file manager once).
+            **Google Play:** `NoteFlow-${{ env.VERSION_NAME }}.aab`.
+            Signing certificate SHA-256: `${{ steps.collect.outputs.fingerprint }}`
+            Files and formats are the same as in the web and desktop versions of NoteFlow (.nfws .nfnote .nfboard).
+          files: |
+            dist/NoteFlow-*.apk
+            dist/NoteFlow-*.aab
+            dist/SHA256SUMS.txt
+            dist/mapping-*.txt
+
+      - name: Release is skipped with a temporary key
+        if: env.SIGNING_MODE == 'temporary-key' && startsWith(github.ref, 'refs/tags/v')
+        run: echo "::error title=No release created::The tag was built with a temporary key. Add the signing secrets and run this workflow again (Run workflow > publish_release)."; exit 1
+
+      - name: Upload to Google Play (internal testing, as a draft)
+        if: env.SIGNING_MODE == 'release-key' && env.HAS_PLAY_KEY == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.noteflow.android
+          releaseFiles: dist/NoteFlow-*.aab
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_STATUS || 'draft' }}

@@ -1,0 +1,66 @@
+name: Create signing key (run once, PRIVATE repositories only)
+
+# The key is put into a workflow artifact. In a PUBLIC repository anybody can download artifacts, so this
+# workflow refuses to run there. Safer for everybody: run scripts/make-keystore.sh on your own computer.
+on:
+  workflow_dispatch:
+    inputs:
+      key_alias:
+        description: "Key alias"
+        required: true
+        default: noteflow
+      owner_name:
+        description: "Your name or organisation (written into the certificate)"
+        required: true
+        default: NoteFlow
+      country:
+        description: "Two-letter country code"
+        required: true
+        default: IR
+
+permissions:
+  contents: read
+
+jobs:
+  keygen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse in a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error title=Public repository::Artifacts of a public repository can be downloaded by anyone. Run scripts/make-keystore.sh on your own computer instead (see README)."
+          exit 1
+
+      - name: Generate the key
+        env:
+          ALIAS: ${{ inputs.key_alias }}
+          CN: ${{ inputs.owner_name }}
+          C: ${{ inputs.country }}
+        run: |
+          set -euo pipefail
+          PASS="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 28)"
+          echo "::add-mask::$PASS"
+          mkdir -p out
+          keytool -genkeypair -keystore out/noteflow-release.jks -storetype PKCS12 -alias "$ALIAS" \
+            -keyalg RSA -keysize 4096 -validity 36500 -storepass "$PASS" -keypass "$PASS" -dname "CN=$CN, C=$C"
+          base64 -w0 out/noteflow-release.jks > out/KEYSTORE_BASE64.txt
+          cat > out/secrets.txt <<EOT
+          Add these 4 secrets: Settings > Secrets and variables > Actions > New repository secret
+          KEYSTORE_BASE64   = (whole content of KEYSTORE_BASE64.txt)
+          KEYSTORE_PASSWORD = $PASS
+          KEY_ALIAS         = $ALIAS
+          KEY_PASSWORD      = $PASS
+          EOT
+          sed -i 's/^          //' out/secrets.txt
+          FP="$(keytool -list -v -keystore out/noteflow-release.jks -storepass "$PASS" | grep -m1 'SHA256')"
+          { echo "### Signing key created"; echo; echo "Certificate fingerprint (public): \`$FP\`"; echo
+            echo "1. Download the artifact **noteflow-signing-key** (it is kept for 1 day only)."
+            echo "2. Add the 4 secrets listed in \`secrets.txt\`."
+            echo "3. Back up \`noteflow-release.jks\` somewhere safe and delete the artifact. **Without this file you can never update your app.**"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noteflow-signing-key
+          path: out/*
+          retention-days: 1
+          if-no-files-found: error

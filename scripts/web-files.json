@@ -1,0 +1,11 @@
+{
+  "comment": "Files of the NoteFlow web app that the Android build needs. scripts/sync-web.sh copies exactly these; tests/bridge checks they are all present.",
+  "copy": ["index.html", "manifest.webmanifest", "css", "js", "lib", "icons"],
+  "required": [
+    "index.html", "css/app.css", "js/app.js", "js/model.js", "js/workspace.js", "js/panel.js", "js/pdfio.js",
+    "lib/jszip.min.js", "lib/pdf-lib.min.js", "lib/pdf.min.mjs", "lib/pdf.worker.min.mjs",
+    "lib/fonts/Vazirmatn-Regular.woff2", "lib/wasm/openjpeg.wasm", "lib/wasm/jbig2.wasm", "lib/wasm/qcms_bg.wasm",
+    "lib/cmaps/Adobe-Japan1-UCS2.bcmap", "lib/standard_fonts/LiberationSans-Regular.ttf", "lib/iccs/CGATS001Compat-v2-micro.icc",
+    "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"
+  ]
+}

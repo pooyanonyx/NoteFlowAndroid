@@ -1,0 +1,10 @@
+changelog:
+  categories:
+    - title: "New"
+      labels: [enhancement]
+    - title: "Fixes"
+      labels: [bug]
+    - title: "Web engine updates"
+      labels: [web-engine]
+    - title: "Other"
+      labels: ["*"]

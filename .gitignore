@@ -1,0 +1,16 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+node_modules/
+# signing material must NEVER be committed
+*.jks
+*.keystore
+keystore.properties
+secrets.txt
+KEYSTORE_BASE64.txt
+signing-secrets/
