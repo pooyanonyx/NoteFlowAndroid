@@ -191,7 +191,7 @@ jobs:
 
       - name: Release is skipped with a temporary key
         if: env.SIGNING_MODE == 'temporary-key' && startsWith(github.ref, 'refs/tags/v')
-        run: echo "::error title=No release created::The tag was built with a temporary key. Add the signing secrets and run this workflow again (Run workflow > publish_release)."; exit 1
+        run: echo "::warning title=No release created::The tag was built with a temporary key, so no GitHub Release was published. The APK is available under this run's Artifacts for testing. Add the signing secrets and run this workflow again (Run workflow > publish_release) to publish a signed release."
 
       - name: Upload to Google Play (internal testing, as a draft)
         if: env.SIGNING_MODE == 'release-key' && env.HAS_PLAY_KEY == 'true' && startsWith(github.ref, 'refs/tags/v')
