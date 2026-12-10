@@ -58,7 +58,7 @@ jobs:
             echo "2. Add the 4 secrets listed in \`secrets.txt\`."
             echo "3. Back up \`noteflow-release.jks\` somewhere safe and delete the artifact. **Without this file you can never update your app.**"; } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noteflow-signing-key
           path: out/*
