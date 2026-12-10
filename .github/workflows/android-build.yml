@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - run: chmod +x gradlew      # the executable bit is lost when files are uploaded from Windows / a zip
       - run: ./gradlew lintDebug --stacktrace
       - uses: actions/upload-artifact@v4
@@ -85,7 +85,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4      # Gradle + dependency cache
+      - uses: gradle/actions/setup-gradle@v6      # Gradle + dependency cache
 
       - run: chmod +x gradlew      # the executable bit is lost when files are uploaded from Windows / a zip
 
